@@ -1,0 +1,94 @@
+<script type="text/javascript">
+        var gk_isXlsx = false;
+        var gk_xlsxFileLookup = {};
+        var gk_fileData = {};
+        function filledCell(cell) {
+          return cell !== '' && cell != null;
+        }
+        function loadFileData(filename) {
+        if (gk_isXlsx && gk_xlsxFileLookup[filename]) {
+            try {
+                var workbook = XLSX.read(gk_fileData[filename], { type: 'base64' });
+                var firstSheetName = workbook.SheetNames[0];
+                var worksheet = workbook.Sheets[firstSheetName];
+
+                // Convert sheet to JSON to filter blank rows
+                var jsonData = XLSX.utils.sheet_to_json(worksheet, { header: 1, blankrows: false, defval: '' });
+                // Filter out blank rows (rows where all cells are empty, null, or undefined)
+                var filteredData = jsonData.filter(row => row.some(filledCell));
+
+                // Heuristic to find the header row by ignoring rows with fewer filled cells than the next row
+                var headerRowIndex = filteredData.findIndex((row, index) =>
+                  row.filter(filledCell).length >= filteredData[index + 1]?.filter(filledCell).length
+                );
+                // Fallback
+                if (headerRowIndex === -1 || headerRowIndex > 25) {
+                  headerRowIndex = 0;
+                }
+
+                // Convert filtered JSON back to CSV
+                var csv = XLSX.utils.aoa_to_sheet(filteredData.slice(headerRowIndex)); // Create a new sheet from filtered array of arrays
+                csv = XLSX.utils.sheet_to_csv(csv, { header: 1 });
+                return csv;
+            } catch (e) {
+                console.error(e);
+                return "";
+            }
+        }
+        return gk_fileData[filename] || "";
+        }
+        </script>{% extends "base.html" %}
+{% block title %}Турнир{% endblock %}
+{% block content %}
+<h1 class="mb-4">Добро пожаловать на турнир!</h1>
+
+<h2>Дисциплины</h2>
+<div class="row row-cols-1 row-cols-md-3 g-4">
+    {% for discipline in disciplines %}
+    <div class="col">
+        <a href="{{ url_for('discipline', discipline_id=discipline[0]) }}" class="text-decoration-none">
+            <div class="card h-100 discipline-card">
+                <div class="card-body text-center">
+                    <i class="bi {{ 'bi-joystick' if discipline[1] == 'Mortal Kombat 1' else 'bi-suit-spade-fill' if discipline[1] == 'Покер' else 'bi-dice-5-fill' if discipline[1] == 'Нарды' else 'bi-bullseye' if discipline[1] == 'Дартс' else 'bi-hand-thumbs-up' if discipline[1] == 'Настольный теннис' else 'bi-controller' if discipline[1] == 'FIFA 2025' else '' }} discipline-icon"></i>
+                    <h5 class="card-title">{{ discipline[1] }}</h5>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+
+<h2 class="mt-5">Результаты жеребьевки</h2>
+<ul class="nav nav-tabs" id="drawTabs" role="tablist">
+    {% for discipline in disciplines %}
+    <li class="nav-item" role="presentation">
+        <button class="nav-link {{ 'active' if loop.first }}" id="tab-{{ discipline[0] }}" data-bs-toggle="tab" data-bs-target="#content-{{ discipline[0] }}" type="button" role="tab" aria-controls="content-{{ discipline[0] }}" aria-selected="{{ loop.first | string | lower }}">{{ discipline[1] }}</button>
+    </li>
+    {% endfor %}
+</ul>
+<div class="tab-content mt-3" id="drawTabContent">
+    {% for discipline in disciplines %}
+    <div class="tab-pane fade show {{ 'active' if loop.first }}" id="content-{{ discipline[0] }}" role="tabpanel" aria-labelledby="tab-{{ discipline[0] }}">
+        {% set pairs = discipline_pairs[discipline[1]] %}
+        {% if pairs %}
+        <div class="row g-4">
+            {% for pair in pairs %}
+            <div class="col-md-4">
+                <div class="card h-100">
+                    <div class="card-header">
+                        Пара {{ loop.index }}
+                    </div>
+                    <div class="card-body text-center">
+                        <p class="mb-0">{{ pair[0] }} vs {{ pair[1] }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p class="text-muted">Нет активных жеребьевок для этой дисциплины.</p>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
